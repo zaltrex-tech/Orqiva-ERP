@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PayrollService } from "@/modules/hr/payroll-service";
+import { requireAuth } from "@/lib/api-auth";
 import { z } from "zod";
 
 const PayrollRunSchema = z.object({
-  tenantId: z.string().default("ORQ-MAIN"),
-  actorId: z.string().default("hr-admin"),
   taxRatePercent: z.number().min(0).max(100).default(10.0),
 });
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth(req, "hr:process_payroll");
+    if (!auth.ok) return auth.response;
+
     const body = await req.json().catch(() => ({}));
     const parsed = PayrollRunSchema.safeParse(body);
 
@@ -20,8 +22,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { tenantId, actorId, taxRatePercent } = parsed.data;
-    const result = await PayrollService.calculateMonthlyPayroll(tenantId, actorId, taxRatePercent);
+    const { taxRatePercent } = parsed.data;
+    const result = await PayrollService.calculateMonthlyPayroll(
+      auth.caller.tenantId,
+      auth.caller.userId,
+      taxRatePercent
+    );
 
     if (!result.success) {
       return NextResponse.json(

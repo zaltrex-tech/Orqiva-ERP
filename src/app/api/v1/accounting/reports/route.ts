@@ -1,24 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { FinancialReportsEngine } from "@/modules/accounting/financial-reports";
+import { requireAuth } from "@/lib/api-auth";
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth(req, "accounting:financial_reports");
+    if (!auth.ok) return auth.response;
+    const tenantId = auth.caller.tenantId;
+
     const { searchParams } = new URL(req.url);
     const type = searchParams.get("type") || "trial-balance";
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
     const exportCsv = searchParams.get("export") === "csv";
 
-    const tenant = await prisma.tenant.findFirst({ where: { code: "ORQ-MAIN" } });
-    if (!tenant) return NextResponse.json({ success: false, error: "Tenant missing" }, { status: 404 });
-
     const startDate = startDateParam ? new Date(startDateParam) : undefined;
     const endDate = endDateParam ? new Date(endDateParam) : undefined;
 
     if (type === "trial-balance") {
       const report = await FinancialReportsEngine.getTrialBalance({
-        tenantId: tenant.id,
+        tenantId,
         startDate,
         endDate,
       });
@@ -39,7 +41,7 @@ export async function GET(req: NextRequest) {
 
     if (type === "pnl") {
       const report = await FinancialReportsEngine.getProfitAndLoss({
-        tenantId: tenant.id,
+        tenantId,
         startDate,
         endDate,
       });
@@ -60,7 +62,7 @@ export async function GET(req: NextRequest) {
 
     if (type === "balance-sheet") {
       const report = await FinancialReportsEngine.getBalanceSheet({
-        tenantId: tenant.id,
+        tenantId,
         asOfDate: endDate,
       });
 

@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { StockService } from "@/modules/inventory/stock-service";
+import { requireAuth } from "@/lib/api-auth";
 import { z } from "zod";
 
 const TransferSchema = z.object({
-  tenantId: z.string().default("ORQ-MAIN"),
-  actorId: z.string().optional(),
   reference: z.string(),
   sourceLocationId: z.string(),
   destLocationId: z.string(),
@@ -18,6 +17,9 @@ const TransferSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth(req, "inventory:create_move");
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const parsed = TransferSchema.safeParse(body);
 
@@ -28,12 +30,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { tenantId, actorId, reference, sourceLocationId, destLocationId, items } =
-      parsed.data;
+    const { reference, sourceLocationId, destLocationId, items } = parsed.data;
 
     const result = await StockService.transferStock({
-      tenantId,
-      actorId: actorId || "system-actor",
+      tenantId: auth.caller.tenantId,
+      actorId: auth.caller.userId,
       reference,
       sourceLocationId,
       destLocationId,

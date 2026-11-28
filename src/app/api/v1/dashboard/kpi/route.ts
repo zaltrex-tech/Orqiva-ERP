@@ -1,19 +1,17 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { requireAuth } from "@/lib/api-auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const tenant = await prisma.tenant.findUnique({
-      where: { code: "ORQ-MAIN" },
-    });
+    const auth = await requireAuth(req);
+    if (!auth.ok) return auth.response;
 
-    if (!tenant) {
-      return NextResponse.json({ success: false, error: "Tenant not initialized" }, { status: 404 });
-    }
+    const tenantId = auth.caller.tenantId;
 
     // 1. Calculate Real Stock Valuation from Quants & Products
     const quants = await prisma.stockQuant.findMany({
-      where: { tenantId: tenant.id },
+      where: { tenantId },
       include: { product: true },
     });
 
@@ -28,31 +26,31 @@ export async function GET() {
 
     // 2. Total POS Sales Revenue
     const posOrders = await prisma.posOrder.findMany({
-      where: { tenantId: tenant.id },
+      where: { tenantId },
     });
     const totalPosRevenue = posOrders.reduce((acc, o) => acc + Number(o.totalAmount), 0);
 
     // 3. Active POS Sessions
     const activeSessions = await prisma.posSession.count({
-      where: { tenantId: tenant.id, state: "OPENED" },
+      where: { tenantId, state: "OPENED" },
     });
 
     // 4. Monthly Payroll Liability
     const employees = await prisma.employee.findMany({
-      where: { tenantId: tenant.id, isActive: true },
+      where: { tenantId, isActive: true },
     });
     const totalGrossPayroll = employees.reduce((acc, e) => acc + Number(e.basicSalary), 0);
 
     // 5. Recent Audit Events
     const auditLogs = await prisma.auditLog.findMany({
-      where: { tenantId: tenant.id },
+      where: { tenantId },
       orderBy: { createdAt: "desc" },
       take: 6,
     });
 
     // 6. Warehouses breakdown
     const warehouses = await prisma.warehouse.findMany({
-      where: { tenantId: tenant.id },
+      where: { tenantId },
       include: {
         locations: {
           include: {

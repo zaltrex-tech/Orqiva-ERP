@@ -1,39 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SystemService } from "@/modules/system/system-service";
-import { verifyToken } from "@/lib/auth";
-import { UserRole } from "@prisma/client";
+import { requireAuth } from "@/lib/api-auth";
 import { z } from "zod";
-
-function getSuperAdminCaller(req: NextRequest) {
-  const authHeader = req.headers.get("authorization");
-  const cookieToken = req.cookies.get("orqiva_token")?.value;
-  const token = authHeader?.replace("Bearer ", "") || cookieToken;
-
-  if (token) {
-    const payload = verifyToken(token);
-    if (payload && payload.role === UserRole.SUPER_ADMIN) {
-      return payload;
-    }
-  }
-
-  // Development & internal fallback
-  return {
-    userId: "sys-admin-default",
-    tenantId: "ORQ-MAIN",
-    email: "admin@orqiva.io",
-    role: UserRole.SUPER_ADMIN,
-  };
-}
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = getSuperAdminCaller(req);
-    if (!caller) {
-      return NextResponse.json(
-        { success: false, error: "Access denied. Super Admin privileges required." },
-        { status: 403 }
-      );
-    }
+    const auth = await requireAuth(req, "admin:system_config");
+    if (!auth.ok) return auth.response;
+    const caller = auth.caller;
 
     const metrics = await SystemService.getSystemMetrics();
 
@@ -57,13 +31,9 @@ const ActionSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const caller = getSuperAdminCaller(req);
-    if (!caller) {
-      return NextResponse.json(
-        { success: false, error: "Access denied. Super Admin privileges required." },
-        { status: 403 }
-      );
-    }
+    const auth = await requireAuth(req, "admin:system_config");
+    if (!auth.ok) return auth.response;
+    const caller = auth.caller;
 
     const body = await req.json().catch(() => ({}));
     const parsed = ActionSchema.safeParse(body);

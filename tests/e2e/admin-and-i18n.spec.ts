@@ -1,7 +1,11 @@
 import { test, expect } from "@playwright/test";
+import { loginAs } from "./helpers/auth";
 
 test.describe("Bilingual i18n & User Management Workflow", () => {
   test("toggles Arabic RTL layout and verifies User Management dashboard", async ({ page }) => {
+    // 0. Sign in (the app is closed by default)
+    await loginAs(page);
+
     // 1. Navigate to Executive Dashboard
     await page.goto("/");
     await expect(page).toHaveTitle(/Orqiva ERP/i);

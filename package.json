@@ -13,7 +13,8 @@
     "prisma:seed": "tsx prisma/seed.ts",
     "worker": "tsx src/workers/run-worker.ts",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "secrets:generate": "node scripts/generate-secrets.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.2.1",

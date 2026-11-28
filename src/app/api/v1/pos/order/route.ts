@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PosService } from "@/modules/pos/pos-service";
+import { requireAuth } from "@/lib/api-auth";
 import { z } from "zod";
 
 const PosOrderSchema = z.object({
-  tenantId: z.string().default("ORQ-MAIN"),
-  cashierId: z.string().default("cashier-user"),
   sessionId: z.string(),
   orderNumber: z.string(),
   stockLocationId: z.string(),
@@ -22,6 +21,9 @@ const PosOrderSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth(req, "pos:process_sale");
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const parsed = PosOrderSchema.safeParse(body);
 
@@ -32,7 +34,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await PosService.processOrder(parsed.data);
+    const result = await PosService.processOrder({
+      ...parsed.data,
+      tenantId: auth.caller.tenantId,
+      cashierId: auth.caller.userId,
+    });
 
     if (!result.success) {
       return NextResponse.json(

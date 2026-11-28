@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DoubleEntryEngine } from "@/modules/accounting/double-entry-engine";
+import { requireAuth } from "@/lib/api-auth";
 import { z } from "zod";
 
 const PostEntrySchema = z.object({
-  tenantId: z.string().default("ORQ-MAIN"),
-  actorId: z.string().optional(),
   journalId: z.string(),
   entryNumber: z.string(),
   reference: z.string().optional(),
@@ -21,6 +20,9 @@ const PostEntrySchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth(req, "accounting:post_entry");
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const parsed = PostEntrySchema.safeParse(body);
 
@@ -31,12 +33,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { tenantId, actorId, journalId, entryNumber, reference, narrative, items } =
-      parsed.data;
+    const { journalId, entryNumber, reference, narrative, items } = parsed.data;
 
     const result = await DoubleEntryEngine.postEntry({
-      tenantId,
-      actorId: actorId || "finance-actor",
+      tenantId: auth.caller.tenantId,
+      actorId: auth.caller.userId,
       journalId,
       entryNumber,
       reference,

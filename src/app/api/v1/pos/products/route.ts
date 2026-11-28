@@ -1,35 +1,33 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { requireAuth } from "@/lib/api-auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const tenant = await prisma.tenant.findUnique({
-      where: { code: "ORQ-MAIN" },
-    });
+    const auth = await requireAuth(req, "pos:process_sale");
+    if (!auth.ok) return auth.response;
 
-    if (!tenant) {
-      return NextResponse.json({ success: false, error: "Tenant not found" }, { status: 404 });
-    }
+    const tenantId = auth.caller.tenantId;
 
     // Fetch active POS session
     const session = await prisma.posSession.findFirst({
-      where: { tenantId: tenant.id, state: "OPENED" },
+      where: { tenantId, state: "OPENED" },
       include: { cashier: true },
     });
 
     // Fetch default stock location
     const defaultStockLoc = await prisma.location.findFirst({
-      where: { tenantId: tenant.id, type: "INTERNAL" },
+      where: { tenantId, type: "INTERNAL" },
     });
 
     // Fetch default customer location
     const defaultCustLoc = await prisma.location.findFirst({
-      where: { tenantId: tenant.id, type: "CUSTOMER" },
+      where: { tenantId, type: "CUSTOMER" },
     });
 
     // Fetch products with their stock quants in the branch
     const products = await prisma.product.findMany({
-      where: { tenantId: tenant.id, isActive: true },
+      where: { tenantId, isActive: true },
       include: {
         category: true,
         quants: {

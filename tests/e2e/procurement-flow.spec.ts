@@ -1,7 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { loginAs } from "./helpers/auth";
 
 test.describe("Phase 5: Procurement Cycle, Financial Reports & POS Barcode Scanner", () => {
   test("verifies procurement views, supplier directory, and purchase order workflow", async ({ page }) => {
+    await loginAs(page);
+
     // 1. Navigate to Purchases Dashboard
     await page.goto("/purchases");
     await expect(page).toHaveTitle(/Orqiva ERP/i);

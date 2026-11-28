@@ -1,5 +1,8 @@
 import { PrismaClient, UserRole, LocationType, AccountType, JournalType, ValuationMethod } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
 
 const prisma = new PrismaClient();
 
@@ -20,8 +23,19 @@ async function main() {
 
   console.log(`✅ Tenant initialized: ${tenant.name} (${tenant.code})`);
 
-  // 2. Hash Password & Seed Users with granular RBAC
-  const defaultPassword = await bcrypt.hash("Admin@Orqiva2026!", 10);
+  // 2. Seed Users with granular RBAC.
+  //    Passwords are never hardcoded: a known seed password in a public repo is a
+  //    working SUPER_ADMIN login for every fresh deployment. Set SEED_ADMIN_PASSWORD
+  //    to choose one, otherwise a strong random password is generated and printed
+  //    once (and saved to a gitignored file for local tooling).
+  const providedPassword = process.env.SEED_ADMIN_PASSWORD?.trim();
+  if (providedPassword && providedPassword.length < 12) {
+    throw new Error("SEED_ADMIN_PASSWORD must be at least 12 characters long.");
+  }
+  const seedPassword = providedPassword ?? randomBytes(18).toString("base64url");
+  const defaultPassword = await bcrypt.hash(seedPassword, 10);
+
+  const seededAccounts: { role: string; email: string }[] = [];
 
   const superAdmin = await prisma.user.upsert({
     where: {
@@ -90,6 +104,13 @@ async function main() {
       passwordHash: defaultPassword,
     },
   });
+
+  const seededUsers = await prisma.user.findMany({
+    where: { tenantId: tenant.id },
+    select: { email: true, role: true },
+    orderBy: { createdAt: "asc" },
+  });
+  seededAccounts.push(...seededUsers.map((u) => ({ role: u.role, email: u.email })));
 
   console.log("✅ Seeded Core RBAC Users (Super Admin, Accountant, Inventory Mgr, Cashier)");
 
@@ -389,6 +410,25 @@ async function main() {
   });
 
   console.log("🎉 Seeding Completed Successfully.");
+  // Print the generated credentials once. They are not stored anywhere else
+  // except the gitignored file below, so this is the operator's one chance to
+  // capture them; rotate from the Admin > Users screen afterwards if needed.
+  console.log("\n🔑 Seeded account credentials (generated for this install):");
+  for (const account of seededAccounts) {
+    console.log(`   ${account.role.padEnd(18)} ${account.email.padEnd(26)} ${seedPassword}`);
+  }
+  if (!providedPassword) {
+    const credentialsPath = path.join(process.cwd(), ".orqiva-seed-credentials.json");
+    writeFileSync(
+      credentialsPath,
+      JSON.stringify({ password: seedPassword, accounts: seededAccounts }, null, 2),
+      { mode: 0o600 }
+    );
+    console.log(`   Saved to ${credentialsPath} (gitignored). Set SEED_ADMIN_PASSWORD to choose your own.\n`);
+  } else {
+    console.log("   Password came from SEED_ADMIN_PASSWORD.\n");
+  }
+
 }
 
 main()

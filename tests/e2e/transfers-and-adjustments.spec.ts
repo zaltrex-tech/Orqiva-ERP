@@ -1,7 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { loginAs } from "./helpers/auth";
 
 test.describe("Phase 6: Fiscal E-Invoicing, Stock Transfers & Physical Adjustments", () => {
   test("verifies Inter-Branch Stock Transfers view, metrics, and transfer initiation dialog", async ({ page }) => {
+    await loginAs(page);
+
     // 1. Navigate to Transfers Page
     await page.goto("/inventory/transfers");
     await expect(page).toHaveTitle(/Orqiva ERP/i);

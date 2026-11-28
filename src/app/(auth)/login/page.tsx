@@ -14,7 +14,7 @@ export default function LoginPage() {
   const router = useRouter();
   const { t } = useI18n();
   const [email, setEmail] = useState("cashier@orqiva.io");
-  const [password, setPassword] = useState("Admin@Orqiva2026!");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async (e?: React.FormEvent) => {
@@ -58,9 +58,10 @@ export default function LoginPage() {
     }
   };
 
+  // Fills the account email only. Passwords are generated per install by
+  // prisma/seed.ts, so the UI never ships a usable credential.
   const fillCredentials = (roleEmail: string) => {
     setEmail(roleEmail);
-    setPassword("Admin@Orqiva2026!");
   };
 
   return (
@@ -145,7 +146,7 @@ export default function LoginPage() {
           {/* Fast-switch buttons for demonstration / testing */}
           <div className="pt-3 border-t border-slate-800/80 space-y-2">
             <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold block">
-              {t("auth.quickCredentials", "Quick Test Credentials:")}
+              {t("auth.quickCredentials", "Seed accounts (email only):")}
             </span>
             <div className="grid grid-cols-2 gap-2">
               <button

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { CASHIER_EMAIL, passwordFor } from "./helpers/auth";
 
 test.describe("Cashier POS Checkout Workflow", () => {
   test("authenticates as cashier, selects product, pays cash, and triggers thermal receipt", async ({ page }) => {
@@ -16,8 +17,8 @@ test.describe("Cashier POS Checkout Workflow", () => {
     const passwordInput = page.locator("#password-input");
     const submitBtn = page.locator("#login-submit-btn");
 
-    await emailInput.fill("cashier@orqiva.io");
-    await passwordInput.fill("Admin@Orqiva2026!");
+    await emailInput.fill(CASHIER_EMAIL);
+    await passwordInput.fill(passwordFor(CASHIER_EMAIL));
     await submitBtn.click();
 
     // 2. Verify redirection to POS Terminal
