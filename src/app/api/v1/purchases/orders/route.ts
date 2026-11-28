@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { PurchaseService } from "@/modules/procurement/purchase-service";
+import { requireAuth } from "@/lib/api-auth";
 import { z } from "zod";
 
 const POSchema = z.object({
@@ -18,13 +19,14 @@ const POSchema = z.object({
   ).min(1),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const tenant = await prisma.tenant.findFirst({ where: { code: "ORQ-MAIN" } });
-    if (!tenant) return NextResponse.json({ success: false, error: "Tenant missing" }, { status: 404 });
+    const auth = await requireAuth(req, "purchases:view");
+    if (!auth.ok) return auth.response;
+    const tenantId = auth.caller.tenantId;
 
     const orders = await prisma.purchaseOrder.findMany({
-      where: { tenantId: tenant.id },
+      where: { tenantId },
       include: {
         vendor: { select: { id: true, name: true, code: true } },
         warehouse: { select: { id: true, name: true, code: true } },
@@ -47,17 +49,18 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth(req, "purchases:manage");
+    if (!auth.ok) return auth.response;
+    const tenantId = auth.caller.tenantId;
+
     const body = await req.json();
     const parsed = POSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ success: false, errors: parsed.error.flatten() }, { status: 400 });
     }
 
-    const tenant = await prisma.tenant.findFirst({ where: { code: "ORQ-MAIN" } });
-    if (!tenant) return NextResponse.json({ success: false, error: "Tenant missing" }, { status: 404 });
-
     const res = await PurchaseService.createPurchaseOrder({
-      tenantId: tenant.id,
+      tenantId,
       ...parsed.data,
     });
 

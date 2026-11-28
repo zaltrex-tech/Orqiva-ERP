@@ -4,6 +4,20 @@ import { hasPermission } from "@/modules/auth/rbac";
 import { GET as getSystemMetrics, POST as postSystemMetrics } from "@/app/api/v1/admin/system/metrics/route";
 import { NextRequest } from "next/server";
 
+// This suite exercises the metrics endpoint itself; the authentication gate has
+// its own coverage in tests/unit/api-routes-auth.test.ts.
+vi.mock("@/lib/api-auth", () => ({
+  requireAuth: vi.fn(async () => ({
+    ok: true,
+    caller: {
+      userId: "admin-test",
+      tenantId: "tenant-1",
+      email: "admin@orqiva.io",
+      role: "SUPER_ADMIN",
+    },
+  })),
+}));
+
 describe("Phase 7 - Production System Ops & Cluster Monitoring", () => {
   describe("Node Process Telemetry", () => {
     it("should return valid process memory, CPU utilization, and uptime", () => {

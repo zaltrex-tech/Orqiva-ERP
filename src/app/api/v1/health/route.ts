@@ -1,28 +1,29 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
+/**
+ * Public liveness probe for load balancers. It reports whether the database is
+ * reachable and deliberately exposes no counts, tenant names or configuration.
+ */
 export async function GET() {
   try {
-    const tenantCount = await prisma.tenant.count().catch(() => 0);
+    await prisma.$queryRaw`SELECT 1`;
 
     return NextResponse.json({
       status: "healthy",
-      service: "Orqiva ERP Modular Monolith",
+      service: "Orqiva ERP",
       timestamp: new Date().toISOString(),
-      cluster: {
-        database: "PostgreSQL Connected",
-        tenantsActive: tenantCount,
-        auditLedger: "Immutable SOC-2 Enforced",
-      },
+      database: "connected",
     });
-  } catch (error: unknown) {
-    const errorMsg = error instanceof Error ? error.message : String(error);
+  } catch {
     return NextResponse.json(
       {
         status: "degraded",
-        error: errorMsg,
+        service: "Orqiva ERP",
+        timestamp: new Date().toISOString(),
+        database: "unreachable",
       },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

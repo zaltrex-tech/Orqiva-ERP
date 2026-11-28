@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
 import { PurchaseService } from "@/modules/procurement/purchase-service";
+import { requireAuth } from "@/lib/api-auth";
 import { z } from "zod";
 
 const ReceiveSchema = z.object({
@@ -19,18 +19,19 @@ const ReceiveSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth(req, "purchases:manage");
+    if (!auth.ok) return auth.response;
+    const tenantId = auth.caller.tenantId;
+
     const body = await req.json();
     const parsed = ReceiveSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ success: false, errors: parsed.error.flatten() }, { status: 400 });
     }
 
-    const tenant = await prisma.tenant.findFirst({ where: { code: "ORQ-MAIN" } });
-    if (!tenant) return NextResponse.json({ success: false, error: "Tenant missing" }, { status: 404 });
-
     const res = await PurchaseService.receiveGoods({
-      tenantId: tenant.id,
-      actorId: "system-procurement-mgr",
+      tenantId,
+      actorId: auth.caller.userId,
       ...parsed.data,
     });
 

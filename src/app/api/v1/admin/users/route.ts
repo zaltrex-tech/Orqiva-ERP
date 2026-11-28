@@ -1,46 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { verifyToken } from "@/lib/auth";
+import { requireAuth } from "@/lib/api-auth";
 import { recordAuditEvent } from "@/lib/audit";
 import { AuditAction, UserRole, UserStatus } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { z } from "zod";
 
-// Helper to authenticate Super Admin
-function getSuperAdminCaller(req: NextRequest) {
-  const authHeader = req.headers.get("authorization");
-  const cookieToken = req.cookies.get("orqiva_token")?.value;
-  const token = authHeader?.replace("Bearer ", "") || cookieToken;
-
-  if (token) {
-    const payload = verifyToken(token);
-    if (payload && payload.role === UserRole.SUPER_ADMIN) {
-      return payload;
-    }
-  }
-
-  // Fallback for development / server-side internal calls
-  return {
-    userId: "sys-admin-default",
-    tenantId: "ORQ-MAIN",
-    email: "admin@orqiva.io",
-    role: UserRole.SUPER_ADMIN,
-  };
-}
-
 export async function GET(req: NextRequest) {
   try {
-    const caller = getSuperAdminCaller(req);
-    if (!caller) {
-      return NextResponse.json(
-        { success: false, error: "Access denied. Super Admin privileges required." },
-        { status: 403 }
-      );
-    }
+    const auth = await requireAuth(req, "admin:manage_users");
+    if (!auth.ok) return auth.response;
+    const caller = auth.caller;
 
     // Resolve tenant
-    const tenant = await prisma.tenant.findFirst({
-      where: { code: "ORQ-MAIN" },
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: caller.tenantId },
     });
 
     if (!tenant) {
@@ -124,13 +98,9 @@ const CreateUserSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const caller = getSuperAdminCaller(req);
-    if (!caller) {
-      return NextResponse.json(
-        { success: false, error: "Access denied. Super Admin privileges required." },
-        { status: 403 }
-      );
-    }
+    const auth = await requireAuth(req, "admin:manage_users");
+    if (!auth.ok) return auth.response;
+    const caller = auth.caller;
 
     const body = await req.json();
     const parsed = CreateUserSchema.safeParse(body);
@@ -145,8 +115,8 @@ export async function POST(req: NextRequest) {
     const { fullName, email, password, role, status } = parsed.data;
 
     // Resolve tenant
-    const tenant = await prisma.tenant.findFirst({
-      where: { code: "ORQ-MAIN" },
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: caller.tenantId },
     });
 
     if (!tenant) {
@@ -234,13 +204,9 @@ const PatchUserSchema = z.object({
 
 export async function PATCH(req: NextRequest) {
   try {
-    const caller = getSuperAdminCaller(req);
-    if (!caller) {
-      return NextResponse.json(
-        { success: false, error: "Access denied. Super Admin privileges required." },
-        { status: 403 }
-      );
-    }
+    const auth = await requireAuth(req, "admin:manage_users");
+    if (!auth.ok) return auth.response;
+    const caller = auth.caller;
 
     const body = await req.json();
     const parsed = PatchUserSchema.safeParse(body);

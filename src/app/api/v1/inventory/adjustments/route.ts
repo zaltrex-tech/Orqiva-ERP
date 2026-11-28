@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { AdjustmentService } from "@/modules/inventory/adjustment-service";
+import { requireAuth } from "@/lib/api-auth";
 import { z } from "zod";
 import { AdjustmentReason } from "@prisma/client";
 
@@ -17,14 +18,15 @@ const AdjustmentSchema = z.object({
   ).min(1),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const tenant = await prisma.tenant.findFirst({ where: { code: "ORQ-MAIN" } });
-    if (!tenant) return NextResponse.json({ success: false, error: "Tenant missing" }, { status: 404 });
+    const auth = await requireAuth(req, "inventory:view");
+    if (!auth.ok) return auth.response;
+    const tenantId = auth.caller.tenantId;
 
     const [adjustments, locations, products] = await Promise.all([
       prisma.stockAdjustment.findMany({
-        where: { tenantId: tenant.id },
+        where: { tenantId },
         include: {
           location: { select: { id: true, name: true } },
           lines: {
@@ -36,11 +38,11 @@ export async function GET() {
         orderBy: { createdAt: "desc" },
       }),
       prisma.location.findMany({
-        where: { tenantId: tenant.id, type: "INTERNAL" },
+        where: { tenantId, type: "INTERNAL" },
         select: { id: true, name: true },
       }),
       prisma.product.findMany({
-        where: { tenantId: tenant.id, isActive: true },
+        where: { tenantId, isActive: true },
         select: {
           id: true,
           name: true,
@@ -69,6 +71,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth(req, "inventory:adjust_stock");
+    if (!auth.ok) return auth.response;
+    const tenantId = auth.caller.tenantId;
+
     const body = await req.json();
     const parsed = AdjustmentSchema.safeParse(body);
 
@@ -76,12 +82,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, errors: parsed.error.flatten() }, { status: 400 });
     }
 
-    const tenant = await prisma.tenant.findFirst({ where: { code: "ORQ-MAIN" } });
-    if (!tenant) return NextResponse.json({ success: false, error: "Tenant missing" }, { status: 404 });
-
     const res = await AdjustmentService.reconcileStock({
-      tenantId: tenant.id,
-      actorId: "system-audit-controller",
+      tenantId,
+      actorId: auth.caller.userId,
       ...parsed.data,
     });
 

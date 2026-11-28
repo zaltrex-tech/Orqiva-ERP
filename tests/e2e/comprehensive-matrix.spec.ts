@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { loginAs } from "./helpers/auth";
 
 /**
  * Phase 3: Total Button-by-Button & Action E2E Automation Matrix
@@ -10,6 +11,8 @@ import { test, expect } from "@playwright/test";
 
 test.describe("Exhaustive Enterprise E2E Matrix & Interaction Crawler", () => {
   test.beforeEach(async ({ page }) => {
+    // Every route is authenticated; sign in before the crawler starts.
+    await loginAs(page);
     // Stub window.print so print dialogs do not block headless Playwright workers
     await page.addInitScript(() => {
       window.print = () => console.log("[Print Stub]: Document print triggered cleanly");

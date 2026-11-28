@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { TransferService } from "@/modules/inventory/transfer-service";
+import { requireAuth, requirePermission } from "@/lib/api-auth";
 import { z } from "zod";
 
 const CreateTransferSchema = z.object({
@@ -27,14 +28,15 @@ const ReceiveTransferSchema = z.object({
   transferId: z.string().min(1),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const tenant = await prisma.tenant.findFirst({ where: { code: "ORQ-MAIN" } });
-    if (!tenant) return NextResponse.json({ success: false, error: "Tenant missing" }, { status: 404 });
+    const auth = await requireAuth(req, "inventory:view");
+    if (!auth.ok) return auth.response;
+    const tenantId = auth.caller.tenantId;
 
     const [transfers, locations, products] = await Promise.all([
       prisma.stockTransfer.findMany({
-        where: { tenantId: tenant.id },
+        where: { tenantId },
         include: {
           sourceLocation: { select: { id: true, name: true, type: true } },
           destLocation: { select: { id: true, name: true, type: true } },
@@ -47,11 +49,11 @@ export async function GET() {
         orderBy: { createdAt: "desc" },
       }),
       prisma.location.findMany({
-        where: { tenantId: tenant.id, type: "INTERNAL" },
+        where: { tenantId, type: "INTERNAL" },
         select: { id: true, name: true, type: true },
       }),
       prisma.product.findMany({
-        where: { tenantId: tenant.id, isActive: true },
+        where: { tenantId, isActive: true },
         select: { id: true, name: true, sku: true, costPrice: true },
       }),
     ]);
@@ -72,21 +74,25 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth(req);
+    if (!auth.ok) return auth.response;
+    const tenantId = auth.caller.tenantId;
+
     const body = await req.json();
     const action = body.action || "create";
 
-    const tenant = await prisma.tenant.findFirst({ where: { code: "ORQ-MAIN" } });
-    if (!tenant) return NextResponse.json({ success: false, error: "Tenant missing" }, { status: 404 });
-
     if (action === "create") {
+      const allowed = requirePermission(auth.caller, "inventory:create_move");
+      if (!allowed.ok) return allowed.response;
+
       const parsed = CreateTransferSchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json({ success: false, errors: parsed.error.flatten() }, { status: 400 });
       }
 
       const res = await TransferService.createTransfer({
-        tenantId: tenant.id,
-        actorId: "system-logistics-mgr",
+        tenantId,
+        actorId: auth.caller.userId,
         ...parsed.data,
       });
 
@@ -98,14 +104,17 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "dispatch") {
+      const allowed = requirePermission(auth.caller, "inventory:validate_move");
+      if (!allowed.ok) return allowed.response;
+
       const parsed = DispatchTransferSchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json({ success: false, errors: parsed.error.flatten() }, { status: 400 });
       }
 
       const res = await TransferService.dispatchTransfer({
-        tenantId: tenant.id,
-        actorId: "system-logistics-mgr",
+        tenantId,
+        actorId: auth.caller.userId,
         transferId: parsed.data.transferId,
       });
 
@@ -117,14 +126,17 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "receive") {
+      const allowed = requirePermission(auth.caller, "inventory:validate_move");
+      if (!allowed.ok) return allowed.response;
+
       const parsed = ReceiveTransferSchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json({ success: false, errors: parsed.error.flatten() }, { status: 400 });
       }
 
       const res = await TransferService.receiveTransfer({
-        tenantId: tenant.id,
-        actorId: "system-logistics-mgr",
+        tenantId,
+        actorId: auth.caller.userId,
         transferId: parsed.data.transferId,
       });
 

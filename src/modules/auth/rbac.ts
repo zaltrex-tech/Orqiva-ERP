@@ -27,6 +27,9 @@ export type Permission =
   | "hr:view_employees"
   | "hr:manage_employees"
   | "hr:process_payroll"
+  // Procurement
+  | "purchases:view"
+  | "purchases:manage"
   // Security & Audit
   | "audit:view_logs"
   | "admin:manage_users"
@@ -50,6 +53,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "hr:view_employees",
     "hr:manage_employees",
     "hr:process_payroll",
+    "purchases:view",
+    "purchases:manage",
     "audit:view_logs",
     "admin:manage_users",
     "admin:system_config",
@@ -64,6 +69,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "accounting:financial_reports",
     "hr:view_employees",
     "hr:process_payroll",
+    "purchases:view",
     "audit:view_logs",
   ],
   INVENTORY_MANAGER: [
@@ -72,6 +78,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "inventory:validate_move",
     "inventory:adjust_stock",
     "inventory:view_valuation",
+    "purchases:view",
+    "purchases:manage",
     "pos:open_session",
   ],
   CASHIER: [
@@ -91,6 +99,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "accounting:view_ledger",
     "accounting:financial_reports",
     "hr:view_employees",
+    "purchases:view",
     "audit:view_logs",
   ],
 };
